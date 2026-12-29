@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.bakong_usage.json
+.bakong_usage.json.tmp
+.idea/
+web/node_modules/
+web/.next/
