@@ -4,7 +4,7 @@
 
 A small FastAPI test client for calling the ten Bakong Open API operations listed below. Use it to manually try Bakong requests and inspect their responses in Swagger. It sends requests with async `httpx`, a Bearer token, and a 30-second timeout. If Bakong returns `401`, it renews the token and retries the original request once.
 
-This is an API testing tool, not a payment system: it does not create KHQRs, persist payments, or handle orders. The deeplink endpoint forwards a QR value that you provide. There is no database, SQLAlchemy, Stripe, or storefront.
+This is an API testing tool, not a payment system: it can generate a local KHQR image for scanning, but it does not persist payments or handle orders. The deeplink endpoint forwards a QR value that you provide. There is no database, SQLAlchemy, Stripe, or storefront.
 
 ## Clone and set up
 
@@ -49,6 +49,7 @@ The client caps requests at 100 per UTC day (or the lower value configured by `B
 | --- | --- |
 | Renew token | `POST /api/v1/token/renew` |
 | Generate deeplink by QR | `POST /api/v1/deeplinks/generate` |
+| Generate local KHQR PNG | `POST /api/v1/khqr/generate` |
 | Check Bakong account | `POST /api/v1/accounts/check` |
 | Check transaction by MD5 | `POST /api/v1/transactions/md5` |
 | Check transaction by hash | `POST /api/v1/transactions/hash` |
@@ -59,3 +60,5 @@ The client caps requests at 100 per UTC day (or the lower value configured by `B
 | Check transactions by hash list | `POST /api/v1/transactions/hash-list` |
 
 Use the request schemas shown in Swagger at `/docs`. The MD5-list endpoint accepts up to 50 hashes per request. Keep the app bound to localhost while testing and use only credentials you are authorized to use.
+
+To scan a locally generated KHQR, call `POST /api/v1/khqr/generate` with `account_id`, `currency` (`USD` or `KHR`), `amount`, and `bill_number` (1-25 characters). The response is a PNG image; open it on a screen and scan it with a KHQR-compatible banking app. Local generation and QR readability do not guarantee that the merchant account or payment will be accepted by ABA or another bank.
