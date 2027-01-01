@@ -1,5 +1,5 @@
 [project]
-name = "bakong-demo"
+name = "bakong-khqr-fastapi-demo"
 version = "0.1.0"
 description = "Local test client for the Bakong Open API"
 readme = "README.md"
@@ -8,7 +8,6 @@ dependencies = [
     "fastapi[standard]>=0.168.3",
     "httpx>=0.28.1",
     "pydantic-settings>=2.16.4",
-    "qrcode[pil]>=8.0",
 ]
 
 [tool.uv]

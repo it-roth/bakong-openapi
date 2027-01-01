@@ -1,16 +1,28 @@
-from fastapi import APIRouter, Response
+from typing import Literal
 
-from schemas.khqr import KHQRRequest
-from services.khqr_service import generate_khqr_image
+from fastapi import APIRouter, HTTPException, Response
+
+from khqr.generate import generate
+from khqr.png import render_png
+from schemas.khqr import KHQRRequest, KHQRResponse
 
 router = APIRouter(prefix="/khqr", tags=["KHQR"])
 
 
 @router.post(
     "/generate",
-    response_class=Response,
-    responses={200: {"content": {"image/png": {}}}},
+    response_model=KHQRResponse,
+    responses={200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}},
 )
-async def generate_khqr_endpoint(request: KHQRRequest):
-    image = generate_khqr_image(request.model_dump())
-    return Response(content=image, media_type="image/png")
+def generate_khqr_endpoint(request: KHQRRequest, format: Literal["png", "json"] = "png"):
+    """Generate a local dynamic KHQR. Select JSON to copy the payload into the deeplink API."""
+    try:
+        result = generate(**request.model_dump())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    if format == "json":
+        return KHQRResponse(**result._asdict())
+    return Response(
+        render_png(result.qr), media_type="image/png", headers={"X-KHQR-MD5": result.md5}
+    )

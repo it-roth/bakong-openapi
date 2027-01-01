@@ -1,64 +1,74 @@
-# Bakong Open API Test Client
+# Bakong Open API sample
 
-## Project purpose
+A FastAPI test client for the ten operations in the National Bank of Cambodia's production documentation. It also generates dynamic KHQR locally and can request a QR from ABA PayWay. [NBC Open API reference](https://api-bakong.nbc.gov.kh/document)
 
-A small FastAPI test client for calling the ten Bakong Open API operations listed below. Use it to manually try Bakong requests and inspect their responses in Swagger. It sends requests with async `httpx`, a Bearer token, and a 30-second timeout. If Bakong returns `401`, it renews the token and retries the original request once.
+## Run locally
 
-This is an API testing tool, not a payment system: it can generate a local KHQR image for scanning, but it does not persist payments or handle orders. The deeplink endpoint forwards a QR value that you provide. There is no database, SQLAlchemy, Stripe, or storefront.
+Use Python 3.12 or later and `uv`. From the project folder, run these PowerShell commands.
 
-## Clone and set up
+```powershell
+uv sync --locked
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+uv run uvicorn main:app --host 127.0.0.1 --reload
+```
 
-Prerequisites: Python 3.12 or newer, `uv`, and Bakong API credentials you are authorized to use.
+Open [Swagger UI](http://127.0.0.1:8000/docs). Local KHQR generation works immediately. For bank requests, configure the credentials for your chosen environment in `.env`.
 
-1. Clone the repository and enter its folder:
-
-   ```powershell
-   git clone <repository-url>
-   Set-Location bakong-demo
-   ```
-
-2. Install the project dependencies:
-
-   ```powershell
-   uv sync
-   ```
-
-3. Create `.env` from the example and add your Bakong credentials:
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-   Set `BAKONG_TOKEN` and `BAKONG_EMAIL` in `.env`. Keep this file private; do not commit it.
-
-4. Start the API locally:
-
-   ```powershell
-   uv run uvicorn main:app --reload --host 127.0.0.1
-   ```
-
-5. Open `http://127.0.0.1:8000/docs` and use **Try it out** to call the endpoints.
-
-## Request limit
-
-The client caps requests at 100 per UTC day (or the lower value configured by `BAKONG_DAILY_REQUEST_LIMIT`). Requests used for token renewal and retry count toward the limit. The counter is saved locally in `.bakong_usage.json`, so it survives restarts. Run one Uvicorn process; multiple workers would each have their own in-process lock and could exceed the limit.
-
-## Ten Bakong API calls
-
-| Bakong Open API | Local test endpoint |
+| Setting | Use |
 | --- | --- |
-| Renew token | `POST /api/v1/token/renew` |
-| Generate deeplink by QR | `POST /api/v1/deeplinks/generate` |
-| Generate local KHQR PNG | `POST /api/v1/khqr/generate` |
-| Check Bakong account | `POST /api/v1/accounts/check` |
-| Check transaction by MD5 | `POST /api/v1/transactions/md5` |
-| Check transaction by hash | `POST /api/v1/transactions/hash` |
-| Check transaction by short hash | `POST /api/v1/transactions/short-hash` |
-| Check transaction by instruction reference | `POST /api/v1/transactions/instruction-ref` |
-| Check transaction by external reference | `POST /api/v1/transactions/external-ref` |
-| Check transactions by MD5 list | `POST /api/v1/transactions/md5-list` |
-| Check transactions by hash list | `POST /api/v1/transactions/hash-list` |
+| `BAKONG_BASE_URL` | Defaults to `https://sit-api-bakong.nbc.gov.kh`. For production, use `https://api-bakong.nbc.gov.kh`. Existing `.env` values take precedence. |
+| `BAKONG_TOKEN` | Bearer token for account and transaction checks. |
+| `BAKONG_EMAIL` | Registered email for automatic renewal after an HTTP 401. Renewal updates the running client and retries the original call once. |
+| `BAKONG_DAILY_REQUEST_LIMIT` | Local cap on outbound Bakong calls, including renewals and retries. Defaults to 100 per UTC day. The counter persists in `.bakong_usage.json` and supports one Uvicorn worker. |
+| `PAYWAY_MERCHANT_ID`, `PAYWAY_API_KEY` | ABA-issued credentials used to sign PayWay requests on the server. |
+| `PAYWAY_BASE_URL` | Defaults to `https://checkout-sandbox.payway.com.kh`. |
 
-Use the request schemas shown in Swagger at `/docs`. The MD5-list endpoint accepts up to 50 hashes per request. Keep the app bound to localhost while testing and use only credentials you are authorized to use.
+## Ten Bakong operations
 
-To scan a locally generated KHQR, call `POST /api/v1/khqr/generate` with `account_id`, `currency` (`USD` or `KHR`), `amount`, and `bill_number` (1-25 characters). The response is a PNG image; open it on a screen and scan it with a KHQR-compatible banking app. Local generation and QR readability do not guarantee that the merchant account or payment will be accepted by ABA or another bank.
+All routes use HTTP POST. Add `/api/v1` before the local path. The last eight operations send the configured bearer token. For a completed HTTP request, inspect Bakong's `responseCode`, `errorCode`, and `data` to distinguish success, a missing transaction, and other business results. [NBC request and response tables](https://api-bakong.nbc.gov.kh/document)
+
+| Local path | NBC path | JSON body |
+| --- | --- | --- |
+| `/token/renew` | `/v1/renew_token` | `{"email":"you@example.com"}` |
+| `/deeplinks/generate` | `/v1/generate_deeplink_by_qr` | `{"qr":"<complete KHQR payload>"}`, optional `sourceInfo` |
+| `/transactions/md5` | `/v1/check_transaction_by_md5` | `{"md5":"<MD5 of complete KHQR>"}` |
+| `/transactions/hash` | `/v1/check_transaction_by_hash` | `{"hash":"<64-character transaction hash>"}` |
+| `/transactions/short-hash` | `/v1/check_transaction_by_short_hash` | `{"hash":"abcd1234","amount":1.25,"currency":"USD"}` |
+| `/accounts/check` | `/v1/check_bakong_account` | `{"accountId":"shop@bank"}` |
+| `/transactions/instruction-ref` | `/v1/check_transaction_by_instruction_ref` | `{"instructionRef":"INV-001"}` |
+| `/transactions/external-ref` | `/v1/check_transaction_by_external_ref` | `{"externalRef":"ORDER-001"}` |
+| `/transactions/md5-list` | `/v1/check_transaction_by_md5_list` | JSON array of up to 50 MD5 strings |
+| `/transactions/hash-list` | `/v1/check_transaction_by_hash_list` | JSON array of up to 50 full transaction hashes |
+
+## Generate a dynamic KHQR
+
+Use your registered Bakong account ID in place of `shop@bank`. Request JSON to get the payload, its MD5, and both timestamps from one generation. Use that same payload for a deeplink and its MD5 for transaction lookup.
+
+```powershell
+$api = 'http://127.0.0.1:8000/api/v1'
+$body = @{ account_id='shop@bank'; merchant_name='Demo Shop'; currency='USD'; amount='1.25'; bill_number='INV-001' } | ConvertTo-Json
+$qr = Invoke-RestMethod -Method Post -Uri "$api/khqr/generate?format=json" -ContentType application/json -Body $body
+$qr
+```
+
+To generate a scannable PNG, post the same request body to `/api/v1/khqr/generate` and save the response. Each generation uses a fresh timestamp. The PNG response includes its own lookup digest in `X-KHQR-MD5`.
+
+The encoder implements TLV and CRC-16/CCITT-FALSE, then encodes and renders the QR symbol with the Python standard library. Tag 29 identifies an individual account. Supply both `merchant_id` and `acquiring_bank` to generate tag 30 for a registered merchant. The sample accepts printable ASCII, whole KHR or USD cents, and a future expiry in Unix milliseconds. The default lifetime is 15 minutes. [NBC KHQR content guideline](https://bakong.nbc.gov.kh/download/KHQR/integration/KHQR%20Content%20Guideline%20v.1.3.pdf) · [NBC KHQR field specifications](https://bakong.nbc.gov.kh/download/KHQR/integration/KHQR%20SDK%20Document.pdf)
+
+## Request an ABA PayWay QR
+
+Use `POST /api/v1/payway/generate-qr` with a unique `tran_id` for each test transaction.
+
+```json
+{"tran_id":"INV-001","currency":"USD","amount":"1.25","lifetime":15}
+```
+
+The server signs the request and calls `/api/payment-gateway/v1/payments/generate-qr` with `abapay_khqr`. Check `status.code` in the gateway response. On success, display the returned `qrImage` or use `qrString` exactly as returned. A successful generation creates a payment request. Payment confirmation is a separate PayWay transaction check. [ABA QR API integration guide](https://developer.payway.com.kh/aba-qr-api/overview)
+
+## Run the offline tests
+
+```powershell
+uv run python -m unittest discover -s tests -v
+```
+
+The suite uses simulated HTTP responses and an isolated request counter. It checks all ten NBC mappings, token renewal, the PayWay signature, local validation, CRC, and a reference QR matrix.

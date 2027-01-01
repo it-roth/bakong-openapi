@@ -1,14 +1,14 @@
 def tlv(tag: str, value: str) -> str:
-    if len(tag) != 2 or not tag.isdigit():
-        raise ValueError("TLV tag must contain exactly two digits")
-    if not value.isascii():
-        raise ValueError("KHQR TLV values must use ASCII characters")
-    if len(value) > 99:
-        raise ValueError("TLV value exceeds the two-digit length limit")
+    """Encode a two-digit tag and length for the printable ASCII KHQR fields."""
+    if len(tag) != 2 or not tag.isascii() or not tag.isdigit():
+        raise ValueError("TLV tag must contain two ASCII digits")
+    if not 1 <= len(value) <= 99 or not value.isascii() or not value.isprintable():
+        raise ValueError(f"Tag {tag} requires 1 to 99 printable ASCII characters")
     return f"{tag}{len(value):02d}{value}"
 
 
 def crc(text: str) -> str:
+    """CRC-16/CCITT-FALSE over the payload through the final 6304 header."""
     value = 0xFFFF
     for byte in text.encode("ascii"):
         value ^= byte << 8
